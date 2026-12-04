@@ -2,13 +2,25 @@
 //! 用 `extract_fn` 回调实现路径净化（防 Zip Slip）、覆盖策略、进度回报与取消。
 
 use std::path::Path;
+use std::time::SystemTime;
 
 use crate::error::ArchiveError;
 use crate::extractors::copy_stream;
-use crate::safety::{ensure_safe_directory, prepare_output, sanitize_entry_path};
+use crate::safety::{
+    apply_dir_mtimes, ensure_safe_directory, prepare_output, record_extracted,
+    sanitize_entry_path,
+};
 use crate::split_reader::SplitReader;
 use crate::traits::{ArchiveExtractor, CancelToken, ExtractContext, ProgressSink};
 use crate::types::{ArchiveEntry, ArchiveFormat, ExtractSummary, OverwritePolicy};
+
+/// 7z 条目修改时间（Windows FILETIME）→ SystemTime；未设置时返回 None。
+fn entry_mtime(entry: &sevenz_rust2::ArchiveEntry) -> Option<SystemTime> {
+    if !entry.has_last_modified_date {
+        return None;
+    }
+    Some(SystemTime::from(entry.last_modified_date()))
+}
 
 /// 组合 trait：Read + Seek，用于 trait object。
 trait ReadSeek: std::io::Read + std::io::Seek {}
@@ -100,6 +112,7 @@ impl ArchiveExtractor for SevenZExtractor {
             total_bytes: 0,
             limits: &ctx.options.limits,
             filter: &std::collections::HashSet::new(),
+            dir_mtimes: Vec::new(),
         };
         let reader = self.open_reader(ctx.source)?;
         let encrypted = ctx.options.password.is_some();
@@ -247,6 +260,7 @@ impl SevenZExtractor {
             total_bytes,
             limits: &ctx.options.limits,
             filter,
+            dir_mtimes: Vec::new(),
         };
         let reader = self.open_reader(ctx.source)?;
         let encrypted = ctx.options.password.is_some();
@@ -280,6 +294,9 @@ impl SevenZExtractor {
             }
             return Err(error.into());
         }
+        if ctx.options.keep_dir_mtime {
+            apply_dir_mtimes(&state.dir_mtimes);
+        }
         Ok(state.summary)
     }
 }
@@ -298,6 +315,8 @@ struct SzState<'a> {
     limits: &'a crate::types::ExtractLimits,
     /// 部分解压过滤集合（空表示全部）。
     filter: &'a std::collections::HashSet<String>,
+    /// 目录 mtime 待解压结束后统一写回。
+    dir_mtimes: Vec<(std::path::PathBuf, SystemTime)>,
 }
 
 /// 单条目回调：净化路径、应用覆盖策略、回报进度、检查取消。
@@ -342,13 +361,21 @@ fn sz_callback(
         if size == 0 {
             // 空普通文件：创建空文件。
             match prepare_output(state.dest, &name, state.overwrite) {
-                Ok(Some(output)) => {
-                    if let Err(error) = output.commit() {
-                        state.abort = Some(error);
-                        return Ok(false);
+                Ok(Some(mut output)) => {
+                    if let Some(time) = entry_mtime(entry) {
+                        let _ = output.file_mut().set_modified(time);
                     }
-                    state.summary.entries_extracted += 1;
-                    state.progress.on_entry_done(state.idx, 0);
+                    match output.commit() {
+                        Ok(committed) => {
+                            record_extracted(&mut state.summary, state.dest, &committed);
+                            state.summary.entries_extracted += 1;
+                            state.progress.on_entry_done(state.idx, 0);
+                        }
+                        Err(error) => {
+                            state.abort = Some(error);
+                            return Ok(false);
+                        }
+                    }
                 }
                 Ok(None) => {
                     state.summary.entries_skipped += 1;
@@ -387,11 +414,21 @@ fn sz_callback(
 
     if is_directory {
         let relative = sanitize_entry_path(&name, state.dest).expect("已校验");
-        if let Err(error) = ensure_safe_directory(state.dest, &relative) {
-            state.abort = Some(error);
-            return Ok(false);
+        let dir_path = match ensure_safe_directory(state.dest, &relative) {
+            Ok(dir_path) => dir_path,
+            Err(error) => {
+                state.abort = Some(error);
+                return Ok(false);
+            }
+        };
+        if let Some(time) = entry_mtime(entry) {
+            state.dir_mtimes.push((dir_path, time));
         }
         state.summary.entries_extracted += 1;
+        state
+            .summary
+            .extracted_paths
+            .push(relative.to_string_lossy().replace('\\', "/"));
         state.progress.on_entry_done(state.idx, 0);
         state.idx += 1;
         return Ok(true);
@@ -410,10 +447,18 @@ fn sz_callback(
                 state.limits,
             ) {
                 Ok(bytes) => {
-                    if let Err(error) = output.commit() {
-                        state.abort = Some(error);
-                        return Ok(false);
+                    // 提交前写回条目修改时间（重命名保留 mtime）。
+                    if let Some(time) = entry_mtime(entry) {
+                        let _ = output.file_mut().set_modified(time);
                     }
+                    let committed = match output.commit() {
+                        Ok(committed) => committed,
+                        Err(error) => {
+                            state.abort = Some(error);
+                            return Ok(false);
+                        }
+                    };
+                    record_extracted(&mut state.summary, state.dest, &committed);
                     state.summary.bytes_written += bytes;
                     state.summary.entries_extracted += 1;
                     state.progress.on_entry_done(state.idx, bytes);

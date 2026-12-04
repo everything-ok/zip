@@ -23,7 +23,20 @@ export function TaskQueue() {
   const updateTask = useAppStore((s) => s.updateTask);
   const removeTask = useAppStore((s) => s.removeTask);
   const clearFinished = useAppStore((s) => s.clearFinished);
+  const setPasswordPromptTaskId = useAppStore((s) => s.setPasswordPromptTaskId);
   const { cancel, retry } = useExtract();
+
+  /** 密码类失败必须走重新输入流程，直接重试只会复用已失效的密码。 */
+  const handleRetry = (task: (typeof tasks)[number]) => {
+    if (
+      task.status === "error" &&
+      (task.error_code === "wrong_password" || task.error_code === "password_required")
+    ) {
+      setPasswordPromptTaskId(task.id);
+      return;
+    }
+    retry(task.id);
+  };
 
   if (tasks.length === 0) return null;
 
@@ -93,8 +106,13 @@ export function TaskQueue() {
                     )}
                     {(task.status === "error" || task.status === "cancelled") && (
                       <button
-                        onClick={() => retry(task.id)}
-                        title={t("common.retry")}
+                        onClick={() => handleRetry(task)}
+                        title={
+                          task.error_code === "wrong_password" ||
+                          task.error_code === "password_required"
+                            ? t("password.title")
+                            : t("common.retry")
+                        }
                         className="text-zinc-400 hover:text-emerald-500"
                       >
                         <RotateCcw size={14} />

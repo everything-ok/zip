@@ -704,15 +704,20 @@ pub async fn delete_source(path: String) -> Result<(), String> {
 }
 
 /// 取消时清理 dest 中已提交的残留文件。
-/// 逐条删除文件，空目录也一并清理。静默忽略删除失败（文件可能被占用）。
+/// 先删文件再删目录（目录按路径深度降序，子目录先于父目录），
+/// 否则目录尚非空时 remove_dir 会失败。静默忽略删除失败（文件可能被占用）。
 fn cleanup_extracted(dest: &std::path::Path, paths: &[String]) {
+    let full = |rel: &String| archive_core::safety::extended_length(&dest.join(rel));
     for rel in paths {
-        let full = dest.join(rel);
-        if full.is_dir() {
-            let _ = std::fs::remove_dir(&full);
-        } else if full.is_file() {
+        let full = full(rel);
+        if full.is_file() {
             let _ = std::fs::remove_file(&full);
         }
+    }
+    let mut dirs: Vec<&String> = paths.iter().filter(|rel| full(rel).is_dir()).collect();
+    dirs.sort_by(|a, b| b.len().cmp(&a.len()));
+    for rel in dirs {
+        let _ = std::fs::remove_dir(full(rel));
     }
     // 尝试清理 dest 本身（若已空则删除，非空则保留）。
     let _ = std::fs::remove_dir(dest);

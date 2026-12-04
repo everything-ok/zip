@@ -105,12 +105,13 @@ impl Default for ExtractOptions {
     }
 }
 
-/// 解压安全上限。默认值保守：足以覆盖正常大归档，同时拦截恶意炸弹。
+/// 解压安全上限。默认值需容纳正常的大体积安装包（数 GB 单文件），
+/// 同时拦截恶意炸弹；流式拷贝内存占用与文件大小无关，上限只影响防护强度。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExtractLimits {
-    /// 解压后总字节上限（默认 4 GiB）。
+    /// 解压后总字节上限（默认 64 GiB）。
     pub max_total_bytes: u64,
-    /// 单个文件未压缩字节上限（默认 1 GiB）。
+    /// 单个文件未压缩字节上限（默认 16 GiB）。
     pub max_file_bytes: u64,
     /// 压缩比上限（未压缩 / 压缩，默认 200），用于流式格式无法预知总量时。
     pub max_ratio: u64,
@@ -123,8 +124,8 @@ pub struct ExtractLimits {
 impl Default for ExtractLimits {
     fn default() -> Self {
         Self {
-            max_total_bytes: 4 * 1024 * 1024 * 1024,
-            max_file_bytes: 1024 * 1024 * 1024,
+            max_total_bytes: 64 * 1024 * 1024 * 1024,
+            max_file_bytes: 16 * 1024 * 1024 * 1024,
             max_ratio: 200,
             max_entries: 100_000,
             max_path_len: 4096,

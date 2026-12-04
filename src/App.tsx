@@ -29,6 +29,11 @@ import {
   openDefaultAppsSettings,
 } from "./lib/ipc";
 import { describeError } from "./lib/errorMap";
+import {
+  getSessionPassword,
+  setSessionPassword,
+  removeSessionPassword,
+} from "./lib/sessionPasswords";
 import { basename } from "./lib/format";
 import type {
   ArchiveErrorDto,
@@ -44,10 +49,14 @@ const DEFAULT_GUIDE_KEY = "extractr-default-guide-shown";
 export default function App() {
   useTheme();
   const { t } = useTranslation();
-  const { run } = useExtract();
+  const { run, retry } = useExtract();
   const { create: createArchive, test } = useExtract();
   const settings = useAppStore((s) => s.settings);
   const addRecentDir = useAppStore((s) => s.addRecentDir);
+  // 重试时需要重新输入密码的任务 ID（密码错误后重试必须走重输入，不能复用旧密码）。
+  const passwordPromptTaskId = useAppStore((s) => s.passwordPromptTaskId);
+  const setPasswordPromptTaskId = useAppStore((s) => s.setPasswordPromptTaskId);
+  const updateTask = useAppStore((s) => s.updateTask);
 
   const [file, setFile] = useState<string | null>(null);
   const [entries, setEntries] = useState<EntryDto[]>([]);
@@ -76,8 +85,8 @@ export default function App() {
   const loadFile = useCallback(
     async (p: string, suppliedPassword: string | null = null) => {
       const token = ++loadToken.current;
-      // 记忆密码：若未显式传密码，尝试从 localStorage 取回该归档的密码。
-      const effectivePassword = suppliedPassword ?? localStorage.getItem(`extractr-pw-${p}`);
+      // 会话级记忆密码：若未显式传密码，尝试取回本会话内该归档的密码。
+      const effectivePassword = suppliedPassword ?? getSessionPassword(p);
       setFile(p);
       setEntries([]);
       setPassword(effectivePassword);
@@ -115,7 +124,8 @@ export default function App() {
     []
   );
 
-  // 批量拖入：首个文件进入预览，其余自动入队解压（复用单文件目标目录推导）。
+  // 批量拖入：所有文件一律直接入队解压（语义与批量意图一致）；
+  // 单文件保留"先预览再解压"流程。
   const handleDrop = useCallback(
     (paths: string[]) => {
       if (paths.length === 0) return;
@@ -123,9 +133,7 @@ export default function App() {
         void loadFile(paths[0]);
         return;
       }
-      // 多文件：第一个进预览，其余按同名子目录直接入队。
-      void loadFile(paths[0]);
-      for (const p of paths.slice(1)) {
+      for (const p of paths) {
         const dir = p.replace(/\\/g, "/").split("/").slice(0, -1).join("/");
         const name = basename(p).replace(/\.[^.]+$/, "");
         void run(p, `${dir}/${name}`, null, settings.overwrite);
@@ -322,15 +330,32 @@ export default function App() {
           setPasswordError(null);
         }}
         error={passwordError}
-        onSubmit={(pw, remember) => {
+        onSubmit={(pw) => {
           setAskPassword(false);
           setPasswordError(null);
           if (file) {
-            void loadFile(file, pw);
-            if (remember) {
-              localStorage.setItem(`extractr-pw-${file}`, pw);
+            if (passwordError) {
+              // 之前密码错误：清掉失效密码重试加载。
+              removeSessionPassword(file);
             }
+            void loadFile(file, pw);
+            setSessionPassword(file, pw);
           }
+        }}
+      />
+      {/* 重试密码弹窗：任务因密码错误失败后，重试前必须重新输入。 */}
+      <PasswordPrompt
+        open={passwordPromptTaskId != null}
+        onClose={() => setPasswordPromptTaskId(null)}
+        onSubmit={(pw) => {
+          const taskId = passwordPromptTaskId;
+          setPasswordPromptTaskId(null);
+          if (!taskId) return;
+          const task = useAppStore.getState().tasks.find((x) => x.id === taskId);
+          if (!task) return;
+          updateTask(taskId, { password: pw });
+          setSessionPassword(task.source, pw);
+          retry(taskId, pw);
         }}
       />
       <SettingsPanel open={showSettings} onClose={() => setShowSettings(false)} />

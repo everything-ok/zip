@@ -56,7 +56,8 @@ impl From<ArchiveError> for std::io::Error {
     fn from(e: ArchiveError) -> Self {
         match e {
             ArchiveError::Io(io) => io,
-            other => std::io::Error::other(other.to_string()),
+            // 保留类型化 payload，上层可经 get_ref().downcast_ref::<ArchiveError>() 还原。
+            other => std::io::Error::other(other),
         }
     }
 }

@@ -2,13 +2,17 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::SystemTime;
 
 use anyhow::Context;
 use zip::ZipArchive;
 
 use crate::error::ArchiveError;
 use crate::extractors::copy_stream;
-use crate::safety::{ensure_safe_directory, prepare_output, sanitize_entry_path};
+use crate::safety::{
+    apply_dir_mtimes, ensure_safe_directory, prepare_output, record_extracted,
+    sanitize_entry_path,
+};
 use crate::split_reader::SplitReader;
 use crate::traits::{ArchiveExtractor, ExtractContext};
 use crate::types::{ArchiveEntry, ArchiveFormat, ExtractSummary};
@@ -214,6 +218,8 @@ impl ZipExtractor {
             ..Default::default()
         };
         let mut bytes_done = 0_u64;
+        // 目录 mtime 必须在子项全部写完后统一写回，否则被子项写入刷新。
+        let mut dir_mtimes: Vec<(std::path::PathBuf, SystemTime)> = Vec::new();
 
         for index in 0..total {
             if ctx.cancel.is_cancelled() {
@@ -263,8 +269,14 @@ impl ZipExtractor {
 
             if is_directory {
                 let relative = sanitize_entry_path(&name, ctx.dest)?;
-                ensure_safe_directory(ctx.dest, &relative)?;
+                let dir_path = ensure_safe_directory(ctx.dest, &relative)?;
+                if let Some(time) = zip_entry_mtime(&entry) {
+                    dir_mtimes.push((dir_path, time));
+                }
                 summary.entries_extracted += 1;
+                summary
+                    .extracted_paths
+                    .push(relative.to_string_lossy().replace('\\', "/"));
                 ctx.progress.on_entry_done(index, 0);
                 continue;
             }
@@ -287,7 +299,12 @@ impl ZipExtractor {
                 &ctx.options.limits,
             ) {
                 Ok(bytes) => {
-                    output.commit()?;
+                    // 提交前写回条目修改时间（重命名保留 mtime）。
+                    if let Some(time) = zip_entry_mtime(&entry) {
+                        let _ = output.file_mut().set_modified(time);
+                    }
+                    let committed = output.commit()?;
+                    record_extracted(&mut summary, ctx.dest, &committed);
                     summary.bytes_written += bytes;
                     summary.entries_extracted += 1;
                     ctx.progress.on_entry_done(index, bytes);
@@ -305,8 +322,28 @@ impl ZipExtractor {
                 }
             }
         }
+        if ctx.options.keep_dir_mtime {
+            apply_dir_mtimes(&dir_mtimes);
+        }
         Ok(summary)
     }
+}
+
+/// 条目修改时间 → SystemTime。无效或越界时间返回 None。
+/// DOS 时间无时区，按 UTC 解释（与 zip crate 自身 assume_utc 语义一致）。
+fn zip_entry_mtime<R: std::io::Read + ?Sized>(
+    entry: &zip::read::ZipFile<'_, R>,
+) -> Option<SystemTime> {
+    let datetime = entry.last_modified()?;
+    if !datetime.is_valid() {
+        return None;
+    }
+    let primitive = time::PrimitiveDateTime::try_from(datetime).ok()?;
+    let seconds = primitive.assume_utc().unix_timestamp();
+    if seconds < 0 {
+        return None;
+    }
+    SystemTime::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds as u64))
 }
 
 /// 规整过滤路径：统一正斜杠，去前导斜杠，目录补尾斜杠。

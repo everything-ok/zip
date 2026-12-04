@@ -41,10 +41,11 @@ pub fn copy_stream<R: Read, W: Write>(
     limits: &ExtractLimits,
 ) -> std::io::Result<u64> {
     // 已知单文件大小时先校验，避免无谓拷贝。
+    // 错误以类型化 payload 保存在 io::Error 中，上层可 downcast 还原具体错误码。
     if entry_total > 0 {
         limits
             .check_file_size(entry_total)
-            .map_err(|e| std::io::Error::other(e.to_string()))?;
+            .map_err(|e| std::io::Error::other(e))?;
     }
     let mut buf = vec![0u8; COPY_BUF];
     let mut written = 0u64;
@@ -62,22 +63,16 @@ pub fn copy_stream<R: Read, W: Write>(
         written += read as u64;
         // 累计字节与单文件实际大小双重校验。
         if written > limits.max_file_bytes {
-            return Err(std::io::Error::other(
-                ArchiveError::FileTooLarge {
-                    actual: written,
-                    max: limits.max_file_bytes,
-                }
-                .to_string(),
-            ));
+            return Err(std::io::Error::other(ArchiveError::FileTooLarge {
+                actual: written,
+                max: limits.max_file_bytes,
+            }));
         }
         if bytes_before + written > limits.max_total_bytes {
-            return Err(std::io::Error::other(
-                ArchiveError::BombDetected {
-                    current: bytes_before + written,
-                    max: limits.max_total_bytes,
-                }
-                .to_string(),
-            ));
+            return Err(std::io::Error::other(ArchiveError::BombDetected {
+                current: bytes_before + written,
+                max: limits.max_total_bytes,
+            }));
         }
         writer.write_all(&buf[..read])?;
         sink.on_progress(bytes_before + written, task_total);

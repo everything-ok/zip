@@ -20,7 +20,8 @@
     "password": "密码",
     "optional": "可选",
     "passwordPlaceholder": "留空则不加密",
-    "create": "压缩"
+    "create": "压缩",
+    "confirmDeleteSources": "压缩成功后将删除所选源文件/文件夹，此操作不可恢复。确定继续吗？"
   },
   "convert": {
     "title": "格式转换",

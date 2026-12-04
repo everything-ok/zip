@@ -3,11 +3,20 @@
 use std::fs;
 use std::io::Read;
 use std::path::Path;
+use std::time::SystemTime;
 
 use crate::extractors::copy_stream;
-use crate::safety::{ensure_safe_directory, prepare_output, sanitize_entry_path};
+use crate::safety::{
+    apply_dir_mtimes, ensure_safe_directory, prepare_output, record_extracted,
+    sanitize_entry_path,
+};
 use crate::traits::{ArchiveExtractor, ExtractContext};
 use crate::types::{ArchiveEntry, ArchiveFormat, ExtractSummary};
+
+/// unix 秒 → SystemTime（防溢出，失败返回 None）。
+fn system_time_from_unix(seconds: Option<u64>) -> Option<SystemTime> {
+    SystemTime::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds?))
+}
 
 #[derive(Clone, Copy)]
 enum Compression {
@@ -103,6 +112,8 @@ impl ArchiveExtractor for TarExtractor {
         let mut summary = ExtractSummary::default();
         let mut bytes_done = 0_u64;
         let mut index = 0_usize;
+        // 目录 mtime 必须在子项全部写完后统一写回，否则被子项写入刷新。
+        let mut dir_mtimes: Vec<(std::path::PathBuf, SystemTime)> = Vec::new();
         for entry in archive.entries()? {
             if ctx.cancel.is_cancelled() {
                 summary.cancelled = true;
@@ -128,8 +139,14 @@ impl ArchiveExtractor for TarExtractor {
 
             if entry_type.is_dir() {
                 let relative = sanitize_entry_path(&path, ctx.dest)?;
-                ensure_safe_directory(ctx.dest, &relative)?;
+                let dir_path = ensure_safe_directory(ctx.dest, &relative)?;
+                if let Some(time) = system_time_from_unix(header.mtime().ok()) {
+                    dir_mtimes.push((dir_path, time));
+                }
                 summary.entries_extracted += 1;
+                summary
+                    .extracted_paths
+                    .push(relative.to_string_lossy().replace('\\', "/"));
                 ctx.progress.on_entry_done(index, 0);
                 index += 1;
                 continue;
@@ -165,7 +182,12 @@ impl ArchiveExtractor for TarExtractor {
                 &ctx.options.limits,
             ) {
                 Ok(bytes) => {
-                    output.commit()?;
+                    // 提交前写回条目修改时间（重命名保留 mtime）。
+                    if let Some(time) = system_time_from_unix(header.mtime().ok()) {
+                        let _ = output.file_mut().set_modified(time);
+                    }
+                    let committed = output.commit()?;
+                    record_extracted(&mut summary, ctx.dest, &committed);
                     summary.bytes_written += bytes;
                     summary.entries_extracted += 1;
                     ctx.progress.on_entry_done(index, bytes);
@@ -178,6 +200,9 @@ impl ArchiveExtractor for TarExtractor {
                 Err(error) => return Err(error.into()),
             }
             index += 1;
+        }
+        if ctx.options.keep_dir_mtime {
+            apply_dir_mtimes(&dir_mtimes);
         }
         Ok(summary)
     }

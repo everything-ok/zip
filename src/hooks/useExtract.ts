@@ -149,21 +149,21 @@ export function useExtract() {
     [execute]
   );
 
-  /** 重试失败/取消的任务，复用原 source/dest/password/overwrite，新 task_id。 */
+  /**
+   * 重试失败/取消的任务，复用原 source/dest/overwrite。
+   * `passwordOverride` 用于密码错误后的重试：以新密码覆盖，不再复用已失效的旧密码。
+   */
   const retry = useCallback(
-    (id: string) => {
+    (id: string, passwordOverride?: string) => {
       const task = tasks.find((t) => t.id === id);
       if (!task) return;
-      void execute(
-        id,
-        task.source,
-        task.dest,
-        task.password ?? null,
-        task.overwrite ?? "skip",
-        true
-      );
+      const password = passwordOverride ?? task.password ?? null;
+      if (passwordOverride != null) {
+        updateTask(id, { password });
+      }
+      void execute(id, task.source, task.dest, password, task.overwrite ?? "skip", true);
     },
-    [execute, tasks]
+    [execute, tasks, updateTask]
   );
 
   const cancel = useCallback((id: string) => {

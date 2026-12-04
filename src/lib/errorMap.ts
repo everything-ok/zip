@@ -41,7 +41,10 @@ export function describeError(
     case "missing_volume":
       return t("err.missingVolume");
     case "io":
-      return t("err.io");
+      // 通用读写错误：附上后端原始 message，避免只有"读写错误"四字无从排查。
+      return error.message
+        ? `${t("err.io")}：${error.message}`
+        : t("err.io");
     default:
       return fallback;
   }

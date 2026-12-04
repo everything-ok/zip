@@ -78,10 +78,10 @@ $env:GITHUB_TOKEN = "ghp_xxxxxxxxxxxxxxxxxxxx"
 构建完成后安装包在：
 
 ```
-C:\Users\Administrator\AppData\Local\Temp\cursor-sandbox-cache\b53ced45072d2bc07831de58cdd1b9a3\cargo-target\release\bundle\
-├── nsis\Extractr_0.2.5_x64-setup.exe        (约 2.9 MB)
-└── msi\Extractr_0.2.5_x64_en-US.msi        (约 3.7 MB)
-    └── msi\Extractr_0.2.5_x64_zh-CN.msi     (约 3.7 MB)
+target\release\bundle\
+├── nsis\Extractr_<版本>_x64-setup.exe
+└── msi\Extractr_<版本>_x64_zh-CN.msi
+    └── msi\Extractr_<版本>_x64_en-US.msi
 ```
 
 直接用文件资源管理器复制出来即可。

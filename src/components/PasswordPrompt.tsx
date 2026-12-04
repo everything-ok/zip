@@ -11,13 +11,12 @@ export function PasswordPrompt({
 }: {
   open: boolean;
   onClose: () => void;
-  onSubmit: (pw: string, remember: boolean) => void;
+  onSubmit: (pw: string) => void;
   error?: string | null;
 }) {
   const { t } = useTranslation();
   const [pw, setPw] = useState("");
   const [show, setShow] = useState(false);
-  const [remember, setRemember] = useState(false);
 
   // 打开时清空输入，避免上次残留。
   useEffect(() => {
@@ -29,7 +28,8 @@ export function PasswordPrompt({
 
   const submit = () => {
     if (pw) {
-      onSubmit(pw, remember);
+      // 密码只进会话内存缓存，不落盘。
+      onSubmit(pw);
       setPw("");
     }
   };
@@ -67,15 +67,6 @@ export function PasswordPrompt({
             {show ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>
         </div>
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
-          <input
-            type="checkbox"
-            checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-            className="h-4 w-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 dark:border-zinc-600"
-          />
-          {t("password.remember")}
-        </label>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             {t("common.cancel")}

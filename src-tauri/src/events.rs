@@ -81,26 +81,21 @@ impl ArchiveErrorDto {
     }
 
     /// 从 archive-core 的 `anyhow::Error` 推断错误码。
-    /// 优先匹配 `ArchiveError` 的具体变体；否则按字符串特征兜底。
+    /// 优先匹配 `ArchiveError` 的具体变体（含藏于 `io::Error` payload 的）；
+    /// 否则按字符串特征兜底。
     pub fn from_anyhow(error: &anyhow::Error) -> Self {
         // 优先用已 downcast 的具体 ArchiveError。
         if let Some(archive_error) = error.downcast_ref::<archive_core::ArchiveError>() {
-            let message = archive_error.to_string();
-            let code = match archive_error {
-                archive_core::ArchiveError::PasswordRequired => "password_required",
-                archive_core::ArchiveError::WrongPassword => "wrong_password",
-                archive_core::ArchiveError::Corrupt(_) => "corrupt",
-                archive_core::ArchiveError::Unsupported(_) => "unsupported",
-                archive_core::ArchiveError::UnknownFormat(_) => "unsupported",
-                archive_core::ArchiveError::PathTraversal(_) => "path_traversal",
-                archive_core::ArchiveError::PathTooLong { .. } => "path_too_long",
-                archive_core::ArchiveError::BombDetected { .. } => "bomb_detected",
-                archive_core::ArchiveError::FileTooLarge { .. } => "file_too_large",
-                archive_core::ArchiveError::TooManyEntries { .. } => "too_many_entries",
-                archive_core::ArchiveError::Cancelled => "cancelled",
-                archive_core::ArchiveError::Io(_) => "io",
-            };
-            return Self::new(code, message);
+            return Self::from_archive_error(archive_error);
+        }
+        // copy_stream 等边界会把 ArchiveError 装进 io::Error payload，还原之。
+        if let Some(io_error) = error.downcast_ref::<std::io::Error>() {
+            if let Some(archive_error) = io_error
+                .get_ref()
+                .and_then(|payload| payload.downcast_ref::<archive_core::ArchiveError>())
+            {
+                return Self::from_archive_error(archive_error);
+            }
         }
         // 兜底：按错误字符串特征推断，避免密码相关错误被误判为损坏。
         let message = error.to_string();
@@ -120,10 +115,42 @@ impl ArchiveErrorDto {
         } else if lower.contains("format") || lower.contains("格式") || lower.contains("unsupport")
         {
             "unsupported"
-        } else if lower.contains("损坏") || lower.contains("corrupt") {
+        } else if lower.contains("损坏")
+            || lower.contains("corrupt")
+            || lower.contains("checksum")
+            || lower.contains("crc")
+            || lower.contains("invalid data")
+        {
+            // zip 条目 CRC 校验失败返回 io 错误 "Invalid checksum"，归为损坏而非读写错误。
             "corrupt"
+        } else if lower.contains("解压炸弹防护：单文件") || lower.contains("file_too_large") {
+            "file_too_large"
+        } else if lower.contains("解压炸弹防护") || lower.contains("bomb") {
+            "bomb_detected"
+        } else if lower.contains("超过上限") && lower.contains("条目") {
+            "too_many_entries"
         } else {
             "io"
+        };
+        Self::new(code, message)
+    }
+
+    /// 按具体 `ArchiveError` 变体生成稳定错误码。
+    fn from_archive_error(archive_error: &archive_core::ArchiveError) -> Self {
+        let message = archive_error.to_string();
+        let code = match archive_error {
+            archive_core::ArchiveError::PasswordRequired => "password_required",
+            archive_core::ArchiveError::WrongPassword => "wrong_password",
+            archive_core::ArchiveError::Corrupt(_) => "corrupt",
+            archive_core::ArchiveError::Unsupported(_) => "unsupported",
+            archive_core::ArchiveError::UnknownFormat(_) => "unsupported",
+            archive_core::ArchiveError::PathTraversal(_) => "path_traversal",
+            archive_core::ArchiveError::PathTooLong { .. } => "path_too_long",
+            archive_core::ArchiveError::BombDetected { .. } => "bomb_detected",
+            archive_core::ArchiveError::FileTooLarge { .. } => "file_too_large",
+            archive_core::ArchiveError::TooManyEntries { .. } => "too_many_entries",
+            archive_core::ArchiveError::Cancelled => "cancelled",
+            archive_core::ArchiveError::Io(_) => "io",
         };
         Self::new(code, message)
     }

@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::Path;
 
 use crate::extractors::copy_stream;
-use crate::safety::prepare_output;
+use crate::safety::{prepare_output, record_extracted};
 use crate::traits::{ArchiveExtractor, ExtractContext};
 use crate::types::{ArchiveEntry, ArchiveFormat, ExtractSummary};
 
@@ -101,14 +101,16 @@ impl ArchiveExtractor for GzExtractor {
                         .into());
                     }
                 }
-                output.commit()?;
+                let committed = output.commit()?;
                 ctx.progress.on_entry_done(0, bytes);
-                Ok(ExtractSummary {
+                let mut summary = ExtractSummary {
                     entries_total: 1,
                     entries_extracted: 1,
                     bytes_written: bytes,
                     ..Default::default()
-                })
+                };
+                record_extracted(&mut summary, ctx.dest, &committed);
+                Ok(summary)
             }
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
                 // Drop 清理临时文件，既有目标不被截断或删除。

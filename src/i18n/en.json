@@ -20,7 +20,8 @@
     "password": "Password",
     "optional": "optional",
     "passwordPlaceholder": "Leave empty for no encryption",
-    "create": "Compress"
+    "create": "Compress",
+    "confirmDeleteSources": "Source files/folders will be DELETED after compression succeeds. This cannot be undone. Continue?"
   },
   "convert": {
     "title": "Convert",

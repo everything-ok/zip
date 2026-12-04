@@ -14,6 +14,49 @@ use crate::types::OverwritePolicy;
 
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
+/// 记录已提交到 dest 的文件（相对路径，统一 `/` 分隔）。
+/// 取消时上层按此列表清理残留；未记录的文件无法被清理，必须逐条记录。
+/// `target` 可能是 `\\?\` 扩展形式（prepare_output/commit 返回值），dest 在此统一扩展后做前缀剥离。
+pub fn record_extracted(summary: &mut crate::types::ExtractSummary, dest: &Path, target: &Path) {
+    if let Ok(relative) = target.strip_prefix(extended_length(dest)) {
+        summary
+            .extracted_paths
+            .push(relative.to_string_lossy().replace('\\', "/"));
+    }
+}
+
+/// 批量写回目录 mtime。必须在所有子项写完后调用：
+/// 创建/写入子项会刷新父目录 mtime，先设会被覆盖。
+pub fn apply_dir_mtimes(directories: &[(PathBuf, std::time::SystemTime)]) {
+    for (path, time) in directories {
+        let _ = filetime::set_file_mtime(path, filetime::FileTime::from_system_time(*time));
+    }
+}
+
+/// 转为 Windows 扩展长度路径（`\\?\` 前缀），绕过 260 字符 MAX_PATH 限制。
+/// 相对路径原样返回（std 内部处理）；UNC 路径转为 `\\?\UNC\` 形式。
+/// 注意：`\\?\` 前缀下 OS 不再做 `/`→`\` 与 `.`/`..` 归一化，调用方须传绝对净路径。
+#[cfg(windows)]
+pub fn extended_length(path: &Path) -> PathBuf {
+    let text = path.as_os_str().to_string_lossy();
+    if text.starts_with(r"\\?\") {
+        return path.to_path_buf();
+    }
+    let normalized = text.replace('/', r"\");
+    if normalized.starts_with(r"\\") {
+        PathBuf::from(format!(r"\\?\UNC\{}", &normalized[2..]))
+    } else if path.is_absolute() {
+        PathBuf::from(format!(r"\\?\{normalized}"))
+    } else {
+        path.to_path_buf()
+    }
+}
+
+#[cfg(not(windows))]
+pub fn extended_length(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
 /// 校验归档内路径并返回其相对输出路径。
 ///
 /// `dest_root` 保留在接口中以兼容各 extractor；校验本身没有文件系统副作用。
@@ -69,8 +112,8 @@ pub fn sanitize_entry_path_limited(
 
 /// 创建一个安全目录。每一级既有符号链接都被拒绝，避免借由归档路径进入目标外。
 pub fn ensure_safe_directory(dest_root: &Path, relative: &Path) -> anyhow::Result<PathBuf> {
-    fs::create_dir_all(dest_root)?;
-    let root = dest_root.canonicalize()?;
+    fs::create_dir_all(extended_length(dest_root))?;
+    let root = extended_length(dest_root).canonicalize()?;
     let mut current = root;
 
     for component in relative.components() {
@@ -196,6 +239,8 @@ pub fn prepare_output(
     let Some(target) = resolve_target_path(&target, overwrite)? else {
         return Ok(None);
     };
+    // Windows 长路径：FS 操作统一走 `\\?\` 扩展形式，绕过 MAX_PATH。
+    let target = extended_length(&target);
 
     for _ in 0..128 {
         let temp_path = unique_sibling_path_in(&parent, &target, "tmp")?;

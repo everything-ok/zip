@@ -25,6 +25,10 @@ thiserror = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true }
 encoding_rs = "0.8"
+# 解压后恢复目录 mtime（Windows 需 FILE_FLAG_BACKUP_SEMANTICS 打开，std 无此能力）
+filetime = "0.2"
+# zip 8 的 DateTime → time::OffsetDateTime 转换（恢复条目修改时间）
+time = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3"

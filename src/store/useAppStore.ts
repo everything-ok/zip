@@ -38,12 +38,15 @@ export interface Settings {
 interface AppState {
   tasks: Task[];
   settings: Settings;
+  /** 等待重新输入密码的任务 ID（重试遇 wrong_password 时置位，由 App 弹窗处理）。 */
+  passwordPromptTaskId: string | null;
   addTask: (t: Task) => void;
   updateTask: (id: string, patch: Partial<Task>) => void;
   removeTask: (id: string) => void;
   clearFinished: () => void;
   setSettings: (s: Partial<Settings>) => void;
   addRecentDir: (dir: string) => void;
+  setPasswordPromptTaskId: (id: string | null) => void;
 }
 
 const MAX_RECENT_DIRS = 10;
@@ -52,6 +55,7 @@ export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       tasks: [],
+      passwordPromptTaskId: null,
       settings: {
         theme: "system",
         language: "zh",
@@ -86,6 +90,7 @@ export const useAppStore = create<AppState>()(
           ].slice(0, MAX_RECENT_DIRS);
           return { settings: { ...state.settings, recentDirs: recent } };
         }),
+      setPasswordPromptTaskId: (id) => set({ passwordPromptTaskId: id }),
     }),
     {
       name: "extractr-settings",

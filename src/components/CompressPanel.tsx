@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Button, Modal, Badge } from "./ui";
 import { useExtract } from "../hooks/useExtract";
+import { useAppStore } from "../store/useAppStore";
 import { basename } from "../lib/format";
 
 const FORMATS = ["zip", "7z", "tar.gz", "tar.xz", "tar"] as const;
@@ -23,6 +24,7 @@ export function CompressPanel({
 }) {
   const { t } = useTranslation();
   const { create } = useExtract();
+  const deleteAfterCompress = useAppStore((s) => s.settings.deleteAfterCompress);
   const [sources, setSources] = useState<Source[]>(() =>
     initialSource
       ? [{ fs_path: initialSource, archive_path: basename(initialSource) }]
@@ -75,6 +77,10 @@ export function CompressPanel({
 
   const submit = () => {
     if (sources.length === 0 || !dest) return;
+    // 删源设置开启时二次确认：压缩成功后源文件/目录会被删除，不可恢复。
+    if (deleteAfterCompress && !window.confirm(t("compress.confirmDeleteSources"))) {
+      return;
+    }
     // 输出名用源 basename（或用户填的 outName），加格式扩展名。
     const name = (outName || "archive").replace(/\.[^.]+$/, "");
     void create(
