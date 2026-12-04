@@ -118,6 +118,21 @@ export async function deleteSource(path: string): Promise<void> {
 }
 
 /**
+ * 读取随安装包分发的许可文件（LICENSE / NOTICE / PRIVACY.md）。
+ * 后端有白名单校验，只能读这三个文件。
+ */
+export async function readLicenseFile(
+  name: "LICENSE" | "NOTICE" | "PRIVACY.md"
+): Promise<string> {
+  return invoke<string>("read_license_file", { name });
+}
+
+/** 应用版本号（取自构建产物，避免与硬编码版本号不一致）。 */
+export async function getAppVersion(): Promise<string> {
+  return invoke<string>("app_version");
+}
+
+/**
  * Tauri 命令 reject 时，错误体可能是结构化 DTO（已序列化为 JS 对象），
  * 也可能是裸字符串。统一规整为 `ArchiveErrorDto`。
  */

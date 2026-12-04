@@ -140,6 +140,8 @@ pub fn run() {
             commands::file_size,
             commands::delete_source,
             commands::open_default_apps_settings,
+            commands::read_license_file,
+            commands::app_version,
         ]);
 
     // 处理文件关联/右键菜单启动参数：解析动作后缓存到 PENDING_OPEN，

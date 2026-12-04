@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use tauri::async_runtime;
 use tauri::ipc::Channel;
-use tauri::State;
+use tauri::{Manager, State};
 
 use archive_core::creators;
 use archive_core::traits::{CancelToken, CreateContext, CreateOptions, CreateSource, ExtractContext};
@@ -690,6 +690,53 @@ fn parse_options(req: &ExtractRequest) -> ExtractOptions {
 pub async fn file_size(path: String) -> Result<u64, String> {
     Ok(std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0))
 }
+
+/// 读取随安装包分发的开源许可文件（LICENSE / NOTICE）。
+///
+/// 这两个文件通过 `bundle.resources` 打进安装目录，位于资源根下。
+/// MIT 协议要求"软件的所有副本或实质部分"都附带许可文本，
+/// 因此应用内展示它们是署名义务的一部分，而不只是锦上添花。
+///
+/// 优先读资源目录（发布包的真实路径）；开发模式下资源目录可能不存在，
+/// 此时回退到编译期内嵌的副本，保证开发与生产表现一致。
+#[tauri::command]
+pub async fn read_license_file(
+    app: tauri::AppHandle,
+    name: String,
+) -> Result<String, String> {
+    // 只允许读取白名单内的文件，避免被当作任意文件读取入口。
+    let embedded = match name.as_str() {
+        "LICENSE" => EMBEDDED_LICENSE,
+        "NOTICE" => EMBEDDED_NOTICE,
+        "PRIVACY.md" => EMBEDDED_PRIVACY,
+        other => return Err(format!("不允许读取的文件: {other}")),
+    };
+
+    // Tauri 在 Windows 上把 bundle.resources 放到资源目录下的 resources/ 子目录，
+    // 但不同平台/打包方式的布局不完全一致，因此依次尝试几个候选路径。
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        for candidate in [
+            resource_dir.join("resources").join(&name),
+            resource_dir.join(&name),
+        ] {
+            if let Ok(text) = std::fs::read_to_string(&candidate) {
+                return Ok(text);
+            }
+        }
+    }
+    Ok(embedded.to_string())
+}
+
+/// 应用版本号（前端显示用，避免硬编码与构建产物不一致）。
+#[tauri::command]
+pub async fn app_version(app: tauri::AppHandle) -> Result<String, String> {
+    Ok(app.package_info().version.to_string())
+}
+
+/// 编译期内嵌的许可文本，作为资源目录不可用时的回退。
+const EMBEDDED_LICENSE: &str = include_str!("../../LICENSE");
+const EMBEDDED_NOTICE: &str = include_str!("../../NOTICE");
+const EMBEDDED_PRIVACY: &str = include_str!("../../PRIVACY.md");
 
 /// 删除源文件（解压/压缩完成后按设置删除原文件）。静默忽略失败。
 #[tauri::command]

@@ -7,14 +7,14 @@ import {
   MessageSquare,
   PackagePlus,
   HelpCircle,
+  Scale,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, Modal } from "./ui";
-import { openUrlNative, checkUpdate, type UpdateInfo } from "../lib/ipc";
+import { LicensePanel } from "./LicensePanel";
+import { openUrlNative, checkUpdate, getAppVersion, type UpdateInfo } from "../lib/ipc";
 
-const APP_VERSION = "0.2.5";
-
-type MenuTab = "feedback" | "formats" | "about";
+type MenuTab = "feedback" | "formats" | "about" | "license";
 
 export function Header({
   onOpenSettings,
@@ -29,6 +29,7 @@ export function Header({
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuTab, setMenuTab] = useState<MenuTab>("feedback");
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [version, setVersion] = useState<string>("");
 
   // 启动后异步检查更新（失败静默，不打扰用户）。
   useEffect(() => {
@@ -36,6 +37,19 @@ export function Header({
     checkUpdate().then((info) => {
       if (active && info) setUpdate(info);
     });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 版本号取自构建产物，避免与实际发布版本不一致。
+  useEffect(() => {
+    let active = true;
+    getAppVersion()
+      .then((v) => {
+        if (active) setVersion(v);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -84,13 +98,14 @@ export function Header({
         </div>
       </header>
 
-      {/* 帮助与反馈：反馈问题 / 支持格式 / 关于 合并为一个 Modal，顶部分段 Tab 切换。 */}
+      {/* 帮助与反馈：反馈问题 / 支持格式 / 关于 / 开源许可 合并为一个 Modal，顶部分段 Tab 切换。 */}
       <MenuModal
         open={menuOpen}
         tab={menuTab}
         onTabChange={setMenuTab}
         onClose={() => setMenuOpen(false)}
         onOpenFeedback={onOpenFeedback}
+        version={version}
       />
     </>
   );
@@ -102,24 +117,26 @@ function MenuModal({
   onTabChange,
   onClose,
   onOpenFeedback,
+  version,
 }: {
   open: boolean;
   tab: MenuTab;
   onTabChange: (tab: MenuTab) => void;
   onClose: () => void;
   onOpenFeedback: () => void;
+  version: string;
 }) {
   const { t } = useTranslation();
   return (
-    <Modal open={open} onClose={onClose}>
+    <Modal open={open} onClose={onClose} wide>
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
             {t("menu.title")}
           </h3>
         </div>
-        {/* 分段 Tab：反馈 / 支持格式 / 关于 */}
-        <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
+        {/* 分段 Tab：反馈 / 支持格式 / 关于 / 开源许可 */}
+        <div className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
           <MenuTabButton
             active={tab === "feedback"}
             onClick={() => onTabChange("feedback")}
@@ -137,6 +154,12 @@ function MenuModal({
             onClick={() => onTabChange("about")}
             icon={<Archive size={14} />}
             label={t("menu.about")}
+          />
+          <MenuTabButton
+            active={tab === "license"}
+            onClick={() => onTabChange("license")}
+            icon={<Scale size={14} />}
+            label={t("license.tabShort")}
           />
         </div>
         <div className="min-h-[260px]">
@@ -204,7 +227,7 @@ function MenuModal({
           {tab === "about" && (
             <div className="flex flex-col gap-3 text-sm text-zinc-700 dark:text-zinc-300">
               <div className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  {t("app.title")} v{APP_VERSION}
+                  {t("app.title")} v{version || "—"}
               </div>
               <p className="leading-relaxed">{t("about.desc")}</p>
               <ul className="ml-4 list-disc space-y-1 text-xs text-zinc-500">
@@ -215,6 +238,7 @@ function MenuModal({
               </ul>
             </div>
           )}
+          {tab === "license" && <LicensePanel />}
         </div>
       </div>
     </Modal>

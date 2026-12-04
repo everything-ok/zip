@@ -64,6 +64,17 @@
     "featureLight": "低占用：基于系统 WebView，安装包仅数 MB",
     "featureCross": "跨平台：核心为纯 Rust，为 macOS / 鸿蒙预留复用"
   },
+  "license": {
+    "title": "许可与隐私",
+    "tabShort": "许可",
+    "tab": "许可协议",
+    "mit": "MIT 协议",
+    "notice": "第三方声明",
+    "privacy": "隐私政策",
+    "noticeText": "Extractr 以 MIT 协议开源。你可自由使用、修改、再分发并销售本软件，唯一义务是在分发副本中保留原版权声明与 MIT 许可文本。应用完全离线运行，不收集任何数据。以下为随安装包分发的完整协议、第三方声明与隐私政策。",
+    "source": "这些文件随安装包一并分发",
+    "viewOnGitHub": "在 GitHub 查看"
+  },
   "update": {
     "available": "发现新版本 v{{version}}，点击前往下载"
   },
@@ -87,7 +98,8 @@
     "retry": "重试",
     "dismiss": "知道了",
     "on": "开",
-    "off": "关"
+    "off": "关",
+    "loading": "加载中…"
   },
   "default": {
     "guide": "将压缩文件设为默认用 Extractr 打开，双击即可解压。",

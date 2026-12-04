@@ -54,11 +54,14 @@ export function Modal({
   onClose,
   children,
   title,
+  wide,
 }: {
   open: boolean;
   onClose: () => void;
   children: ReactNode;
   title?: string;
+  /** 宽版对话框：许可/隐私等长文本内容需要更多横向空间。 */
+  wide?: boolean;
 }) {
   // focus trap：Tab 在对话框内循环，Esc 关闭。
   const panelRef = useRef<HTMLDivElement>(null);
@@ -116,7 +119,10 @@ export function Modal({
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.96, opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900"
+            className={clsx(
+              "w-full rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900",
+              wide ? "max-w-2xl" : "max-w-md"
+            )}
             onClick={(e) => e.stopPropagation()}
           >
             {title && (

@@ -64,6 +64,17 @@
     "featureLight": "Lightweight: system WebView, installer only a few MB",
     "featureCross": "Cross-platform: pure-Rust core, reusable for macOS / HarmonyOS"
   },
+  "license": {
+    "title": "License & Privacy",
+    "tabShort": "Legal",
+    "tab": "License",
+    "mit": "MIT License",
+    "notice": "Third-party Notices",
+    "privacy": "Privacy Policy",
+    "noticeText": "Extractr is open source under the MIT License. You are free to use, modify, redistribute and sell this software; the only requirement is that the original copyright notice and the MIT license text are retained in distributed copies. The app runs fully offline and collects no data. The full license, third-party notices and privacy policy shipped with the installer are shown below.",
+    "source": "These files are shipped with the installer",
+    "viewOnGitHub": "View on GitHub"
+  },
   "update": {
     "available": "New version v{{version}} available, click to download"
   },
@@ -87,7 +98,8 @@
     "retry": "Retry",
     "dismiss": "Got it",
     "on": "On",
-    "off": "Off"
+    "off": "Off",
+    "loading": "Loading…"
   },
   "default": {
     "guide": "Set Extractr as the default app to extract by double-clicking archives.",

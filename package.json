@@ -1,13 +1,16 @@
 {
   "name": "extractr",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:msix": "node scripts/msix-pack.mjs",
+    "tauri:msix:sign": "node scripts/msix-pack.mjs --sign",
+    "tauri:store": "npm run tauri build -- --no-bundle && npm run tauri bundle -- --config src-tauri/tauri.microsoftstore.conf.json"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

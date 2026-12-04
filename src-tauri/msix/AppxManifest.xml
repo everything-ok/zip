@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Extractr - Microsoft Store (MSIX) package manifest.
+
+  IMPORTANT - Before your first submission you MUST replace the three
+  placeholder identity values below with the real ones reserved in
+  Partner Center:
+
+    Partner Center -> Your app -> Product management -> Product identity
+
+      Identity/@Name                  <- Package/Identity/Name
+      Identity/@Publisher             <- Package/Identity/Publisher
+      Properties/PublisherDisplayName <- Package/Properties/PublisherDisplayName
+
+  The Publisher and PublisherDisplayName belong to the developer ACCOUNT, so
+  they are identical for every app on one account. The Name is per-app.
+
+  Identity values are CASE-SENSITIVE. The version's last component must be 0
+  (e.g. 1.0.0.0), and the Store rejects packages whose version starts with 0
+  on the very first upload - the app version is therefore 1.0.0 or later.
+
+  Note on WebView2: an MSIX package cannot run Tauri's WebView2 offline
+  installer the way the MSI/NSIS installers do. The win32dependencies
+  declaration below makes the Microsoft App Installer chain-install the
+  WebView2 Runtime when it is missing. It is marked Optional="true" because
+  Windows 11 and most Windows 10 machines already ship it. Requires
+  Microsoft App Installer 1.16.12651.0 or later on the target machine.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:win32dependencies="http://schemas.microsoft.com/appx/manifest/externaldependencies"
+  IgnorableNamespaces="uap10 win32dependencies">
+
+  <Identity
+    Name="Extractr"
+    Publisher="CN=Extractr Project"
+    Version="1.0.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Extractr</DisplayName>
+    <PublisherDisplayName>Extractr Project</PublisherDisplayName>
+    <Description>低资源占用的跨平台解压工具，支持 ZIP / RAR / 7z / TAR / GZIP / BZIP2 / XZ / Zstandard。</Description>
+    <Logo>images\StoreLogo.png</Logo>
+  </Properties>
+
+  <Resources>
+    <Resource Language="zh-cn" />
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+    <win32dependencies:ExternalDependency
+      Name="Microsoft.WebView2"
+      Publisher="CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+      MinVersion="1.1.1.1"
+      Optional="true" />
+  </Dependencies>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Applications>
+    <Application Id="Extractr" Executable="extractr.exe"
+      uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements
+        DisplayName="Extractr"
+        Description="低资源占用的跨平台解压工具"
+        Square150x150Logo="images\Square150x150Logo.png"
+        Square44x44Logo="images\Square44x44Logo.png"
+        BackgroundColor="#18181b" />
+    </Application>
+  </Applications>
+
+</Package>

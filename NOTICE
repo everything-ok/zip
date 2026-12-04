@@ -1,0 +1,91 @@
+Extractr - Third-Party Notices
+==============================
+
+This project is licensed under the MIT License (see LICENSE file).
+
+This file contains notices for third-party components that are distributed
+with Extractr, as required by their respective licenses.
+
+
+-------------------------------------------------------------------------------
+1. UnRAR (RAR decompression support)
+-------------------------------------------------------------------------------
+
+Extractr can extract RAR archives (including RAR5). This capability is provided
+by the `unrar` / `unrar_sys` Rust crates, which compile the official UnRAR
+source code published by RARLAB (win-rar.com / rarlab.com).
+
+The UnRAR source code is distributed by RARLAB under its own license terms, as
+stated verbatim below. The license text requires that the full text of the
+following paragraph, starting from the words "UnRAR source code", be included
+in the license, or in documentation if the license is not available, and in
+source code comments of the resulting package. It is reproduced here verbatim.
+
+----- BEGIN VERBATIM UNRAR LICENSE TEXT -----
+
+2. UnRAR source code may be used in any software to handle
+      RAR archives without limitations free of charge, but cannot be
+      used to develop RAR (WinRAR) compatible archiver and to
+      re-create RAR compression algorithm, which is proprietary.
+      Distribution of modified UnRAR source code in separate form
+      or as a part of other software is permitted, provided that
+      full text of this paragraph, starting from "UnRAR source code"
+      words, is included in license, or in documentation if license
+      is not available, and in source code comments of resulting package.
+
+----- END VERBATIM UNRAR LICENSE TEXT -----
+
+Notes for Extractr:
+  - Extractr uses the UnRAR source code unmodified, and only for *extracting*
+    RAR archives. Extractr does NOT create RAR archives and does NOT implement
+    the RAR compression algorithm, as required by the terms above.
+  - The UnRAR source code is not redistributed as source code by this project.
+    It is compiled into the distributed binaries. The `unrar_sys` crate vendors
+    the upstream RARLAB sources together with its own build patches; those
+    patches are tracked in the crate's own `vendor/patches.txt`.
+  - RAR and WinRAR are registered trademarks of RARLAB. This project is not
+    affiliated with or endorsed by RARLAB.
+
+
+-------------------------------------------------------------------------------
+2. Apache License 2.0 components
+-------------------------------------------------------------------------------
+
+The following dependencies are licensed under the Apache License, Version 2.0.
+Their copyright notices and license texts are distributed with the respective
+crates and are available in their source distributions and at:
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+  - sevenz-rust2 7-Zip / LZMA / PPMd codec support (crates.io)
+  - tauri         and the @tauri-apps/* JavaScript packages (crates.io / npm)
+
+Neither of the above has been modified by this project; they are used as
+published. Should a future modification occur, the Apache License 2.0
+requires that modified files carry prominent notices stating that they were
+changed, and that a copy of the license accompanies the distribution.
+
+
+-------------------------------------------------------------------------------
+3. Other permissive-license dependencies
+-------------------------------------------------------------------------------
+
+The remaining third-party dependencies are distributed under permissive
+licenses (MIT, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, Apache-2.0 or
+MIT OR Apache-2.0), which permit commercial use, modification and redistribution
+without imposing copyleft obligations on this project. Notable examples:
+
+  - zip, flate2, miniz_oxide, tar, bzip2, zstd, xz2 (liblzma) - archive codecs
+  - serde, serde_json, thiserror, anyhow, time, filetime, encoding_rs
+  - reqwest, clap, rustls, ring
+  - react, react-dom, zustand, i18next, react-i18next, framer-motion, clsx
+  - lucide-react (ISC)
+
+For the authoritative and complete list of dependencies with their exact
+versions and licenses, see `Cargo.lock` and `package-lock.json` in this
+repository, or run:
+
+    cargo license
+    npm ls --all
+
+No copyleft-licensed (GPL / LGPL / AGPL) component is used in this project.
